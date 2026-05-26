@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Speech Practice Evaluator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #f8fafc;
+            background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        
+        /* Custom scrollbar for text area */
+        textarea::-webkit-scrollbar { width: 8px; }
+        textarea::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        textarea::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        textarea::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Recording animation */
+        .recording-pulse {
+            animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        /* Fade in animation */
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-800 p-4 md:p-8">
+
+    <!-- Notification Toast -->
+    <div id="notification" class="fixed top-4 right-4 bg-white border-l-4 shadow-lg rounded p-4 max-w-sm hidden z-50 transition-all duration-300 transform translate-x-full">
+        <div class="flex items-center">
+            <i id="notif-icon" class="fas fa-info-circle text-xl mr-3"></i>
+            <p id="notif-message" class="text-sm font-medium text-slate-700"></p>
+        </div>
+    </div>
+
+    <div class="max-w-5xl mx-auto">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <div class="inline-flex items-center justify-center p-4 bg-blue-100 text-blue-600 rounded-full mb-4 shadow-sm">
+                <i class="fas fa-chalkboard-teacher text-3xl"></i>
+            </div>
+            <h1 class="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">Speech Evaluator Pro</h1>
+            <p class="text-slate-500 mt-2 max-w-2xl mx-auto">Practice your presentation and get AI-powered feedback based strictly on Arthur Hughes's criteria.</p>
+        </header>
+
+        <!-- API Key Setup for Standalone/Tablet Use -->
+        <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-5 mb-8 shadow-sm">
+            <h3 class="text-sm font-semibold text-indigo-900 mb-2 flex items-center">
+                <i class="fas fa-key text-indigo-500 mr-2"></i> Setup API Key <span class="text-indigo-600 font-normal ml-1">(Required only if used outside of this preview)</span>
+            </h3>
+            <div class="flex gap-3 flex-col sm:flex-row">
+                <input type="password" id="api-key-input" placeholder="Paste your free Gemini API Key here..." class="flex-1 px-4 py-2 border border-indigo-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all">
+                <button onclick="saveApiKey()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-xl text-sm font-medium transition-colors shadow-sm">Save Key</button>
+            </div>
+        </div>
+
+        <!-- Main Grid Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            
+            <!-- Left Column: Input and Audio -->
+            <div class="space-y-6">
+                <!-- Script Input Card -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-semibold flex items-center">
+                            <i class="fas fa-file-lines text-blue-500 mr-2"></i> Your Script
+                        </h2>
+                        <span id="word-count" class="text-xs font-medium px-3 py-1 bg-slate-100 text-slate-600 rounded-full">0 / 100 words</span>
+                    </div>
+                    <textarea id="script-input" 
+                        class="w-full h-40 p-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none resize-none transition-all"
+                        placeholder="Paste your short presentation script here (maximum 100 words)..."></textarea>
+                    
+                    <!-- Example Voice Controls -->
+                    <div class="mt-4 flex flex-col sm:flex-row gap-3">
+                        <button id="btn-normal-speed" onclick="playTTS()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center text-sm disabled:opacity-50 disabled:cursor-not-allowed border border-slate-200">
+                            <i class="fas fa-play-circle text-blue-500 mr-2"></i> Listen to Example
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Recording Card -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <h2 class="text-lg font-semibold flex items-center mb-4">
+                        <i class="fas fa-microphone text-rose-500 mr-2"></i> Practice Space
+                    </h2>
+                    
+                    <div class="flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50 relative">
+                        <button id="record-btn" onclick="toggleRecording()" class="w-20 h-20 rounded-full bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center text-3xl shadow-lg transition-all z-10">
+                            <i id="record-icon" class="fas fa-microphone"></i>
+                        </button>
+                        <p id="record-status" class="mt-4 text-sm font-medium text-slate-500">Click to start recording</p>
+                    </div>
+
+                    <div class="mt-4 w-full flex flex-col items-center">
+                        <audio id="audio-playback" controls class="hidden w-full outline-none rounded-xl shadow-sm border border-slate-200 bg-slate-50 h-12"></audio>
+                    </div>
+
+                    <button id="evaluate-btn" onclick="evaluateSpeech()" disabled class="w-full mt-6 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold py-3.5 px-4 rounded-xl transition-colors flex items-center justify-center shadow-sm">
+                        <i class="fas fa-chart-pie mr-2"></i> Evaluate My Speech
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Column: Evaluation Dashboard -->
+            <div id="dashboard-container" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 hidden flex-col">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-slate-800 flex items-center">
+                        <i class="fas fa-award text-amber-500 mr-2"></i> Evaluation Dashboard
+                    </h2>
+                    <button onclick="resetApp()" class="text-sm text-slate-500 hover:text-slate-800 underline">Start Over</button>
+                </div>
+
+                <!-- Scores Table -->
+                <div class="overflow-x-auto rounded-xl border border-slate-200 mb-6">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200">
+                                <th class="py-3 px-4 text-sm font-semibold text-slate-600">Arthur Hughes's Criteria</th>
+                                <th class="py-3 px-4 text-sm font-semibold text-slate-600 text-right w-24">Score</th>
+                            </tr>
+                        </thead>
+                        <tbody id="score-tbody" class="divide-y divide-slate-100">
+                            <!-- Rows inserted via JS -->
+                        </tbody>
+                        <tfoot>
+                            <tr class="bg-blue-50 border-t-2 border-blue-200">
+                                <th class="py-4 px-4 text-sm font-bold text-blue-900">Overall Score (Max 10)</th>
+                                <th id="overall-score" class="py-4 px-4 text-xl font-bold text-blue-900 text-right">--/10</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <!-- Suggestions -->
+                <div class="space-y-4 flex-grow">
+                    <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-4">
+                        <h3 class="text-xs font-bold text-emerald-800 uppercase tracking-wider mb-2 flex items-center"><i class="fas fa-lightbulb mr-1.5"></i> Evaluative Suggestion</h3>
+                        <p id="sugg-en" class="text-sm text-emerald-950 leading-relaxed font-medium"></p>
+                    </div>
+                    <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-4">
+                        <h3 class="text-xs font-bold text-indigo-800 uppercase tracking-wider mb-2 flex items-center"><i class="fas fa-language mr-1.5"></i> คำแนะนำ (Thai)</h3>
+                        <p id="sugg-th" class="text-sm text-indigo-950 leading-relaxed font-medium"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Loading State for Right Column -->
+            <div id="loading-container" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 hidden flex-col items-center justify-center min-h-[500px]">
+                <div class="w-16 h-16 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin mb-6"></div>
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Analyzing Speech...</h3>
+                <p class="text-sm text-slate-500 text-center max-w-sm">Listening to your recording and applying Arthur Hughes's strict criteria...</p>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- State Variables ---
+        let isRecording = false;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let audioBlob = null;
+        let audioBase64 = null;
+        let audioMimeType = '';
+        
+        // [MOBILE FIX] Use a persistent Audio object to fix Android/iOS playback restrictions
+        const ttsAudio = new Audio();
+        ttsAudio.playsInline = true;
+        
+        // --- DOM Elements ---
+        const scriptInput = document.getElementById('script-input');
+        const wordCountDisplay = document.getElementById('word-count');
+        const recordBtn = document.getElementById('record-btn');
+        const recordIcon = document.getElementById('record-icon');
+        const recordStatus = document.getElementById('record-status');
+        const audioPlayback = document.getElementById('audio-playback');
+        const evaluateBtn = document.getElementById('evaluate-btn');
+        const dashboardContainer = document.getElementById('dashboard-container');
+        const loadingContainer = document.getElementById('loading-container');
+        const apiKeyInput = document.getElementById('api-key-input');
+        
+        // --- Initialization ---
+        function init() {
+            // Load saved API key
+            const savedKey = localStorage.getItem('gemini_api_key');
+            if (savedKey) {
+                apiKeyInput.value = savedKey;
+            }
+
+            // Setup word counter
+            scriptInput.addEventListener('input', handleInput);
+            
+            // Check for media devices support
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showNotification("Audio recording is not supported in this browser.", "error");
+                recordBtn.disabled = true;
+            }
+        }
+
+        // --- API Key Management ---
+        function saveApiKey() {
+            const key = apiKeyInput.value.trim();
+            if (key) {
+                localStorage.setItem('gemini_api_key', key);
+                showNotification("API Key saved securely to your device.", "success");
+            } else {
+                localStorage.removeItem('gemini_api_key');
+                showNotification("API Key removed.", "info");
+            }
+        }
+
+        function getApiKey() {
+            const key = localStorage.getItem('gemini_api_key');
+            if (key) return key;
+            // Return empty string to allow Canvas environment to auto-inject its own key behind the scenes.
+            // If running strictly standalone with no key, the API call will return a 400 error which we handle gracefully.
+            return ""; 
+        }
+
+        // --- Event Handlers & Helpers ---
+        function handleInput(e) {
+            let text = e.target.value;
+            let words = text.trim().split(/\s+/).filter(word => word.length > 0);
+            
+            if (words.length > 100) {
+                // Truncate text to 100 words precisely
+                const truncated = words.slice(0, 100).join(" ");
+                e.target.value = truncated;
+                showNotification("Maximum 100 words allowed.", "warning");
+                words = words.slice(0, 100);
+            }
+            
+            wordCountDisplay.innerText = `${words.length} / 100 words`;
+            wordCountDisplay.className = `text-xs font-medium px-3 py-1 rounded-full ${words.length === 100 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`;
+            
+            // Enable evaluate if we have both script and audio
+            evaluateBtn.disabled = !(words.length > 0 && audioBase64 !== null);
+        }
+
+        async function playTTS() {
+            const text = scriptInput.value.trim();
+            if (!text) {
+                showNotification("Please enter a script first.", "warning");
+                return;
+            }
+            
+            // [MOBILE FIX] Warm up the audio object synchronously to bypass async autoplay restrictions on mobile
+            ttsAudio.pause();
+            // A tiny silent WAV base64 to unlock the Audio context instantly upon user tap
+            ttsAudio.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA"; 
+            ttsAudio.play().catch(e => console.warn("Warmup play skipped:", e));
+            
+            const promptText = `Say clearly and naturally: ${text}`;
+            
+            const normalBtn = document.getElementById('btn-normal-speed');
+            const originalNormalHTML = normalBtn.innerHTML;
+            
+            normalBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Generating...';
+            normalBtn.disabled = true;
+
+            try {
+                const apiKey = getApiKey();
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+                
+                const payload = {
+                    contents: [{ parts: [{ text: promptText }] }],
+                    generationConfig: { 
+                        responseModalities: ["AUDIO"], 
+                        speechConfig: { 
+                            voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } 
+                        } 
+                    }
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    if (response.status === 400 || response.status === 403) throw new Error("Invalid API Key. Please provide one if using this outside the preview.");
+                    throw new Error(`TTS Error: ${response.status}`);
+                }
+
+                const result = await response.json();
+                const inlineData = result.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+                if (!inlineData) throw new Error("No audio data returned");
+
+                let sampleRate = 24000;
+                const rateMatch = inlineData.mimeType.match(/rate=(\d+)/);
+                if (rateMatch) sampleRate = parseInt(rateMatch[1], 10);
+
+                const pcmBuffer = base64ToArrayBuffer(inlineData.data);
+                const wavBytes = pcmToWav(pcmBuffer, sampleRate);
+                const blob = new Blob([wavBytes], { type: 'audio/wav' });
+                
+                ttsAudio.src = URL.createObjectURL(blob);
+                ttsAudio.play();
+
+            } catch (error) {
+                console.error("TTS Error:", error);
+                showNotification(error.message || "Failed to generate example speech.", "error");
+            } finally {
+                normalBtn.innerHTML = originalNormalHTML;
+                normalBtn.disabled = false;
+            }
+        }
+
+        function base64ToArrayBuffer(base64) {
+            const binaryString = window.atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function pcmToWav(pcmData, sampleRate) {
+            const numChannels = 1;
+            const bitsPerSample = 16;
+            const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+            const blockAlign = numChannels * (bitsPerSample / 8);
+            const wavHeader = new ArrayBuffer(44);
+            const view = new DataView(wavHeader);
+
+            const writeString = (view, offset, string) => {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            };
+
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + pcmData.byteLength, true);
+            writeString(view, 8, 'WAVE');
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, bitsPerSample, true);
+            writeString(view, 36, 'data');
+            view.setUint32(40, pcmData.byteLength, true);
+
+            const wavBytes = new Uint8Array(44 + pcmData.byteLength);
+            wavBytes.set(new Uint8Array(wavHeader), 0);
+            wavBytes.set(new Uint8Array(pcmData), 44);
+
+            return wavBytes;
+        }
+
+        async function toggleRecording() {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        }
+
+        async function startRecording() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) audioChunks.push(e.data);
+                };
+
+                mediaRecorder.onstop = async () => {
+                    audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
+                    audioMimeType = mediaRecorder.mimeType;
+                    
+                    audioPlayback.src = URL.createObjectURL(audioBlob);
+                    audioPlayback.classList.remove('hidden');
+
+                    audioBase64 = await blobToBase64(audioBlob);
+                    
+                    if (scriptInput.value.trim().length > 0) {
+                        evaluateBtn.disabled = false;
+                    }
+                    
+                    stream.getTracks().forEach(track => track.stop());
+                };
+
+                mediaRecorder.start();
+                isRecording = true;
+                
+                recordBtn.classList.add('recording-pulse', 'bg-rose-700');
+                recordBtn.classList.remove('bg-rose-500');
+                recordIcon.classList.replace('fa-microphone', 'fa-stop');
+                recordStatus.innerText = "Recording... Click to stop";
+                evaluateBtn.disabled = true;
+                audioPlayback.classList.add('hidden');
+                audioBase64 = null;
+
+            } catch (err) {
+                console.error("Microphone error:", err);
+                showNotification("Microphone access blocked. Make sure this is an https:// site.", "error");
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && isRecording) {
+                mediaRecorder.stop();
+                isRecording = false;
+                
+                recordBtn.classList.remove('recording-pulse', 'bg-rose-700');
+                recordBtn.classList.add('bg-rose-500');
+                recordIcon.classList.replace('fa-stop', 'fa-microphone');
+                recordStatus.innerText = "Click to start recording";
+            }
+        }
+
+        function blobToBase64(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+        }
+
+        function showNotification(message, type = "info") {
+            const notif = document.getElementById('notification');
+            const icon = document.getElementById('notif-icon');
+            
+            document.getElementById('notif-message').innerText = message;
+            
+            notif.className = "fixed top-4 right-4 border-l-4 shadow-lg rounded-xl p-4 max-w-sm z-50 transition-all duration-300 transform translate-x-0 bg-white";
+            
+            if (type === "error") {
+                notif.classList.add("border-rose-500");
+                icon.className = "fas fa-exclamation-circle text-rose-500 text-xl mr-3";
+            } else if (type === "warning") {
+                notif.classList.add("border-amber-500");
+                icon.className = "fas fa-exclamation-triangle text-amber-500 text-xl mr-3";
+            } else {
+                notif.classList.add("border-emerald-500");
+                icon.className = "fas fa-check-circle text-emerald-500 text-xl mr-3";
+            }
+
+            notif.classList.remove('hidden', 'translate-x-full');
+            
+            setTimeout(() => {
+                notif.classList.add('translate-x-full');
+                setTimeout(() => notif.classList.add('hidden'), 300);
+            }, 4000);
+        }
+
+        async function evaluateSpeech() {
+            const apiKey = getApiKey();
+            
+            const script = scriptInput.value.trim();
+            if (!script || !audioBase64) {
+                showNotification("Both script and recorded speech are required.", "warning");
+                return;
+            }
+
+            dashboardContainer.classList.add('hidden');
+            loadingContainer.classList.remove('hidden');
+            loadingContainer.classList.add('flex');
+            evaluateBtn.disabled = true;
+
+            try {
+                // Using gemini-3-flash-preview for text + audio understanding
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const systemInstruction = `
+                You are an expert English Language Assessor evaluating a student's speech presentation.
+                You will be provided with the intended 'Script' (Text) and the 'Student Recording' (Audio).
+                
+                Listen to the audio and evaluate the student STRICTLY using Arthur Hughes's criteria. Every dimension rates 1-10 points:
+                
+                1. Accent
+                1 = Pronunciation is frequently incomprehensible.
+                2-3 = Frequent gross errors and heavy accent for making difficult to understanding and require frequent repetition.
+                4-5 = Foreign accent requires concentrated listening and mispronunciations lead to occasional misunderstanding and apparent errors in grammar or vocabulary.
+                6-7 = Marked "foreign accent" and occasional mispronunciations which do not interfere with understanding.
+                8-9 = No conspicuous mispronunciations but would not be taken for a native speaker.
+                10 = Native pronunciation with no trace of a foreign accent.
+                
+                2. Grammar
+                1 = Grammar almost entirely inaccurate except in stock phrases.
+                2-3 = Constant errors showing control of very few major patterns and frequently preventing communication.
+                4-5 = Frequent errors showing some major patterns uncontrolled and causing occasional irritation and misunderstanding.
+                6-7 = Occasional errors showing imperfect control of some pattern, but no weakness that causes misunderstanding.
+                8-9 = 2-3 errors, with no pattern of failure.
+                10 = No more than two errors during the interview.
+                
+                3. Vocabulary
+                1 = At least one pronunciation but not follow the script.
+                2-3 = Follow 20-30 percentages of provided script.
+                4-5 = Follow 40-50 percentages of provided script.
+                6-7 = Follow 60-70 percentages of provided script.
+                8-9 = Follow 80-90 percentages of provided script.
+                10 = Follow all provided script.
+                
+                4. Fluency
+                1 = Speech is so halting and fragmenting that conversation is virtually impossible.
+                2-3 = Speech is very slow and uneven except for short or routine sentences.
+                4-5 = Speech is frequently hesitant and jerky, sentences may be left uncompleted.
+                6-7 = Speech is occasionally hesitant with some evenness caused by rephrasing and grouping for words.
+                8-9 = Speech is effortless and smooth.
+                10 = Speech on all professional as effortless and smooth as a native speaker.
+                
+                5. Comprehension
+                1 = At least one pronunciation but not follow the script.
+                2-3 = speaking only slow, very simple speech and requires constant repetition and rephrasing.
+                4-5 = speaking careful, somewhat simplified speech when engaged in a dialogue, but may require considerable repetition or rephrasing.
+                6-7 = speaking some words quite normal speed when engaged in a script but requires occasional repetition or rephrasing.
+                8-9 = speaking everything in normal exceptionally rapid or slurred speech.
+                10 = speaking everything both natural and fluently speech as native speaker.
+
+                CRITICAL EDGE CASE (Score 0 Rule):
+                If the students don't speak, or DO NOT follow the script at all, you MUST give them exactly 0 for ALL criteria (accent, grammar, vocabulary, fluency, comprehension).
+                If the score is 0, the suggestions MUST BE EXACTLY:
+                suggestionEnglish: "They don't speak along the script and try again"
+                suggestionThai: "นักเรียนไม่ได้พูดตามบทที่กำหนด โปรดลองใหม่อีกครั้ง"
+                
+                Return a JSON object containing the 5 scores (integers) and the 2 strings for suggestions.
+                `;
+
+                const baseMimeType = audioMimeType ? audioMimeType.split(';')[0] : 'audio/webm';
+
+                const payload = {
+                    contents: [{
+                        parts: [
+                            { text: `Script: "${script}"\n\nPlease evaluate the attached audio recording against the criteria.` },
+                            { inlineData: { mimeType: baseMimeType, data: audioBase64 } }
+                        ]
+                    }],
+                    systemInstruction: { parts: [{ text: systemInstruction }] },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                accent: { type: "INTEGER" },
+                                grammar: { type: "INTEGER" },
+                                vocabulary: { type: "INTEGER" },
+                                fluency: { type: "INTEGER" },
+                                comprehension: { type: "INTEGER" },
+                                suggestionEnglish: { type: "STRING" },
+                                suggestionThai: { type: "STRING" }
+                            },
+                            required: ["accent", "grammar", "vocabulary", "fluency", "comprehension", "suggestionEnglish", "suggestionThai"]
+                        }
+                    }
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    if (response.status === 400 || response.status === 403) throw new Error("Invalid API Key. Please provide one if using outside the preview.");
+                    throw new Error(`API Error: ${response.status}`);
+                }
+
+                const result = await response.json();
+                
+                if (result.candidates && result.candidates[0].content.parts[0].text) {
+                    const data = JSON.parse(result.candidates[0].content.parts[0].text);
+                    renderDashboard(data);
+                } else {
+                    throw new Error("Invalid response from AI.");
+                }
+
+            } catch (error) {
+                console.error("Evaluation error:", error);
+                showNotification(error.message || "Failed to evaluate speech. Please try again.", "error");
+                loadingContainer.classList.add('hidden');
+                loadingContainer.classList.remove('flex');
+                evaluateBtn.disabled = false;
+            }
+        }
+
+        function renderDashboard(data) {
+            loadingContainer.classList.add('hidden');
+            loadingContainer.classList.remove('flex');
+            dashboardContainer.classList.remove('hidden');
+            dashboardContainer.classList.add('flex', 'fade-in');
+            evaluateBtn.disabled = false;
+
+            const tbody = document.getElementById('score-tbody');
+            tbody.innerHTML = '';
+
+            const criteriaMap = [
+                { key: 'accent', label: '1. Accent', desc: 'Pronunciation and clarity' },
+                { key: 'grammar', label: '2. Grammar', desc: 'Structural accuracy' },
+                { key: 'vocabulary', label: '3. Vocabulary', desc: 'Script adherence / Word choice' },
+                { key: 'fluency', label: '4. Fluency', desc: 'Smoothness and pacing' },
+                { key: 'comprehension', label: '5. Comprehension', desc: 'Overall natural delivery' }
+            ];
+
+            let totalScore = 0;
+
+            criteriaMap.forEach(item => {
+                const score = data[item.key] || 0;
+                totalScore += score;
+                
+                let scoreColor = 'text-emerald-600';
+                if (score === 0) scoreColor = 'text-slate-500';
+                else if (score < 5) scoreColor = 'text-rose-600';
+                else if (score < 8) scoreColor = 'text-amber-500';
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-100 transition-colors';
+                tr.innerHTML = `
+                    <td class="py-3 px-4 border-b border-slate-100">
+                        <div class="font-bold text-slate-800">${item.label}</div>
+                        <div class="text-xs text-slate-500">${item.desc}</div>
+                    </td>
+                    <td class="py-3 px-4 border-b border-slate-100 text-right">
+                        <span class="font-bold text-xl ${scoreColor}">${score}</span><span class="text-xs text-slate-400">/10</span>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // Calculate overall (average out of 10)
+            const overall = (totalScore / 5).toFixed(1);
+            document.getElementById('overall-score').innerText = `${overall}/10`;
+
+            // Suggestions
+            document.getElementById('sugg-en').innerText = data.suggestionEnglish;
+            document.getElementById('sugg-th').innerText = data.suggestionThai;
+            
+            // Scroll to dashboard
+            dashboardContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function resetApp() {
+            audioBase64 = null;
+            audioBlob = null;
+            audioChunks = [];
+            scriptInput.value = '';
+            wordCountDisplay.innerText = '0 / 100 words';
+            
+            dashboardContainer.classList.add('hidden');
+            dashboardContainer.classList.remove('flex');
+            evaluateBtn.disabled = true;
+            audioPlayback.classList.add('hidden');
+            audioPlayback.src = '';
+            
+            ttsAudio.pause();
+            ttsAudio.currentTime = 0;
+            stopRecording();
+            
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showNotification("Application reset. Ready for a new presentation.");
+        }
+
+        // Initialize on load
+        window.onload = init;
+    </script>
+</body>
+</html>
